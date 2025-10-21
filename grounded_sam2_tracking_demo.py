@@ -40,11 +40,18 @@ grounding_model = AutoModelForZeroShotObjectDetection.from_pretrained(model_id).
 
 # setup the input image and text prompt for SAM 2 and Grounding DINO
 # VERY important: text queries need to be lowercased + end with a dot
-text = "car."
+import argparse
 
-# `video_dir` a directory of JPEG frames with filenames like `<frame_index>.jpg`  
+parser = argparse.ArgumentParser(description="Grounded SAM2 Tracking Demo Args")
+parser.add_argument("--prompt", type=str, default="single scanner.", help="Text prompt, queries must be lowercased and end with a dot.")
+parser.add_argument("--root_dir", type=str, default="/media/psibot/Data/data/assemble", help="Root directory of the data.")
 
-video_dir = "notebooks/videos/car"
+args = parser.parse_args()
+
+text = args.prompt
+root_dir = args.root_dir
+video_dir = os.path.join(root_dir, "images")
+save_dir = os.path.join(root_dir, "tracking_results_sam2")
 
 # scan all the JPEG frame names in this directory
 frame_names = [
@@ -76,7 +83,7 @@ with torch.no_grad():
 results = processor.post_process_grounded_object_detection(
     outputs,
     inputs.input_ids,
-    box_threshold=0.25,
+    threshold=0.15,
     text_threshold=0.3,
     target_sizes=[image.size[::-1]]
 )
@@ -163,8 +170,6 @@ for out_frame_idx, out_obj_ids, out_mask_logits in video_predictor.propagate_in_
 Step 5: Visualize the segment results across the video and save them
 """
 
-save_dir = "./tracking_results"
-
 if not os.path.exists(save_dir):
     os.makedirs(save_dir)
 
@@ -175,6 +180,19 @@ for frame_idx, segments in video_segments.items():
     object_ids = list(segments.keys())
     masks = list(segments.values())
     masks = np.concatenate(masks, axis=0)
+
+    # Export each mask as an image file
+    for i, (obj_id, mask) in enumerate(zip(object_ids, masks)):
+        # Save the original colors of the foreground and set the background to 255 (white)
+        # Save the front mask (binary mask) as a PNG file
+        front_mask = (mask > 0).astype(np.uint8) * 255  # Convert to 0/255 uint8
+        front_mask_filename = os.path.join(save_dir, f"front_mask_frame_{frame_idx:05d}_obj_{obj_id}.png")
+        cv2.imwrite(front_mask_filename, front_mask)
+        segout = np.full_like(img, 255)  # Start with all white
+        mask_bool = (mask > 0)
+        segout[mask_bool] = img[mask_bool]  # Copy original colors for foreground
+        segout_filename = os.path.join(save_dir, f"segout_frame_{frame_idx:05d}_obj_{obj_id}.jpg")
+        cv2.imwrite(segout_filename, segout)
     
     detections = sv.Detections(
         xyxy=sv.mask_to_xyxy(masks),  # (n, 4)
