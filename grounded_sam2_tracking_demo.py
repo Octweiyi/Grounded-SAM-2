@@ -183,12 +183,12 @@ for frame_idx, segments in video_segments.items():
 
     # Export each mask as an image file
     for i, (obj_id, mask) in enumerate(zip(object_ids, masks)):
-        # Save the original colors of the foreground and set the background to 255 (white)
+        # Save the original colors of the foreground and set the background to 0 (black)
         # Save the front mask (binary mask) as a PNG file
         front_mask = (mask > 0).astype(np.uint8) * 255  # Convert to 0/255 uint8
         front_mask_filename = os.path.join(save_dir, f"front_mask_frame_{frame_idx:05d}_obj_{obj_id}.png")
         cv2.imwrite(front_mask_filename, front_mask)
-        segout = np.full_like(img, 255)  # Start with all white
+        segout = np.full_like(img, 0)  # Start with all black
         mask_bool = (mask > 0)
         segout[mask_bool] = img[mask_bool]  # Copy original colors for foreground
         segout_filename = os.path.join(save_dir, f"segout_frame_{frame_idx:05d}_obj_{obj_id}.jpg")
